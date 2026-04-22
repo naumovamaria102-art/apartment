@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D план — Квартира 34, 1 этаж</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #d8d5d0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    canvas { display: block; }
+    #panel {
+      position: absolute; top: 14px; left: 14px;
+      background: rgba(255,255,255,0.93);
+      border-radius: 10px; padding: 13px 17px;
+      font-size: 13px; color: #333; line-height: 1.85;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.18);
+      pointer-events: none; min-width: 185px;
+    }
+    #panel h3 { font-size: 14px; font-weight: 700; margin-bottom: 5px; color: #222; }
+    #panel .sep { border-top: 1px solid #e0e0e0; margin: 7px 0; }
+    #panel .note { font-size: 11px; color: #999; }
+    #panel .room { display: flex; justify-content: space-between; gap: 12px; }
+    #panel .area { color: #777; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="panel">
+  <h3>Квартира 34 · 1 этаж</h3>
+  <div class="room"><span>1 — Гостиная</span><span class="area">21.5 м²</span></div>
+  <div class="room"><span>2 — Спальня</span><span class="area">11.9 м²</span></div>
+  <div class="room"><span>3 — Детская</span><span class="area">8.3 м²</span></div>
+  <div class="sep"></div>
+  <div>4 — Ванная · 5 — Туалет</div>
+  <div>6 — Санузел · 7 — Кухня</div>
+  <div>8 — Вход</div>
+  <div class="sep"></div>
+  <div class="note">Drag — вращение</div>
+  <div class="note">Scroll — масштаб · ПКМ — сдвиг</div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.157.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.157.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ── СЦЕНА ───────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdedad6);
+
+// ── РЕНДЕРЕР ────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+// ── КАМЕРА ──────────────────────────────────────────────────────
+const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.1, 300);
+const CENTER = new THREE.Vector3(5.75, 0, 2.7);
+camera.position.set(22, 23, 19);
+camera.lookAt(CENTER);
+
+// ── УПРАВЛЕНИЕ ──────────────────────────────────────────────────
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CENTER);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 3;
+controls.maxDistance = 55;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.update();
+
+// ── ОСВЕЩЕНИЕ ───────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0xfff8f0, 0.72));
+
+const sun = new THREE.DirectionalLight(0xfff6e8, 0.58);
+sun.position.set(14, 30, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.left = sc.bottom = -18; sc.right = sc.top = 18;
+sc.near = 1; sc.far = 65;
+scene.add(sun);
+
+scene.add(Object.assign(new THREE.DirectionalLight(0xd0e0ff, 0.22), { position: { x: -10, y: 12, z: -6, set(){} } }));
+const fill = new THREE.DirectionalLight(0xd0e0ff, 0.22);
+fill.position.set(-10, 12, -6);
+scene.add(fill);
+
+// Интерьерные точечные источники
+const addPt = (x, y, z, i = 0.38, d = 11) => {
+  const l = new THREE.PointLight(0xffe8d0, i, d); l.position.set(x, y, z); scene.add(l);
+};
+addPt(9.5,  2.5, 2.7,  0.35, 12); // гостиная
+addPt(5.25, 2.5, 4.1,  0.32, 9);  // спальня
+addPt(1.5,  2.5, 4.1,  0.3,  8);  // детская
+addPt(5.5,  2.5, 1.4,  0.3, 10);  // кухня
+
+// ── МАТЕРИАЛЫ АРХИТЕКТУРЫ ───────────────────────────────────────
+const MWALL_OUT = new THREE.MeshLambertMaterial({ color: 0xeeeee8 });
+const MWALL_IN  = new THREE.MeshLambertMaterial({ color: 0xf7f7f3 });
+const MFLOOR    = new THREE.MeshLambertMaterial({ color: 0xc8985a }); // тёплый дуб
+const MFLOOR_U  = new THREE.MeshLambertMaterial({ color: 0xccc8c2 }); // серая плитка
+const MGROUND   = new THREE.MeshLambertMaterial({ color: 0xc2c2c2 });
+
+// ── КОНСТАНТЫ ───────────────────────────────────────────────────
+const WH = 2.70, OT = 0.28, IT = 0.13, FT = 0.08, DH = 2.05;
+
+// ── ХЕЛПЕРЫ АРХИТЕКТУРЫ ─────────────────────────────────────────
+function wall(x1, z1, x2, z2, mat, h = WH, t = IT, y0 = 0) {
+  const dx = x2-x1, dz = z2-z1, len = Math.hypot(dx,dz);
+  if (len < 0.005) return;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat);
+  m.position.set((x1+x2)/2, y0+h/2, (z1+z2)/2);
+  m.rotation.y = -Math.atan2(dz, dx);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+}
+function wallD(x1, z1, x2, z2, dOff, dW, mat, h = WH, t = IT) {
+  const dx=x2-x1, dz=z2-z1, len=Math.hypot(dx,dz), nx=dx/len, nz=dz/len;
+  const d0=dOff, d1=dOff+dW;
+  if (d0>0.01) wall(x1,z1, x1+nx*d0,z1+nz*d0, mat,h,t);
+  if (d1<len-0.01) wall(x1+nx*d1,z1+nz*d1, x2,z2, mat,h,t);
+  wall(x1+nx*d0,z1+nz*d0, x1+nx*d1,z1+nz*d1, mat, h-DH, t, DH);
+}
+function fp(x1,z1,x2,z2, mat=MFLOOR) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x2-x1,FT,z2-z1), mat);
+  m.position.set((x1+x2)/2,-FT/2,(z1+z2)/2);
+  m.receiveShadow = true; scene.add(m);
+}
+
+// ── ХЕЛПЕРЫ МЕБЕЛИ ──────────────────────────────────────────────
+function box(cx,cy,cz, w,h,d, color, shine=18) {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshPhongMaterial({ color, shininess: shine })
+  );
+  m.position.set(cx,cy,cz);
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m); return m;
+}
+function sph(cx,cy,cz, r, color, sx=1,sy=1,sz=1) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(r,10,7),
+    new THREE.MeshPhongMaterial({ color, shininess: 5 })
+  );
+  m.position.set(cx,cy,cz); m.scale.set(sx,sy,sz);
+  m.castShadow = true; scene.add(m);
+}
+function cyl(cx,cy,cz, r,h, color) {
+  const m = new THREE.Mesh(
+    new THREE.CylinderGeometry(r*0.85,r,h,12),
+    new THREE.MeshPhongMaterial({ color, shininess: 8 })
+  );
+  m.position.set(cx,cy,cz); m.castShadow = true; scene.add(m);
+}
+
+// ════════════════════════════════════════════════════════
+//   ПОЛЫ
+// ════════════════════════════════════════════════════════
+fp(0,0, 11.5,5.4);
+fp(0,0, 7.5,2.8, MFLOOR_U); // утилитарная зона поверх
+
+// ════════════════════════════════════════════════════════
+//   СТЕНЫ ВНЕШНИЕ
+// ════════════════════════════════════════════════════════
+wallD( 0,   0,  11.5,  0,   2.4, 0.9, MWALL_OUT, WH, OT); // Юг (вход)
+wall( 11.5,  0,  11.5, 5.4, MWALL_OUT, WH, OT);
+wall( 11.5, 5.4,  0,  5.4, MWALL_OUT, WH, OT);
+wall(  0,   5.4,  0,   0,   MWALL_OUT, WH, OT);
+
+// ════════════════════════════════════════════════════════
+//   СТЕНЫ ВНУТРЕННИЕ — главные
+// ════════════════════════════════════════════════════════
+wallD(7.5, 0, 7.5, 5.4, 0.7, 0.9, MWALL_IN, WH, OT);
+wall( 0,   2.8, 1.1, 2.8, MWALL_IN, WH, IT);
+wall( 2.0, 2.8, 4.8, 2.8, MWALL_IN, WH, IT);
+wall( 5.7, 2.8, 7.5, 2.8, MWALL_IN, WH, IT);
+wall( 1.1, 2.8, 2.0, 2.8, MWALL_IN, WH-DH, IT, DH);
+wall( 4.8, 2.8, 5.7, 2.8, MWALL_IN, WH-DH, IT, DH);
+wall( 3.0, 2.8, 3.0, 5.4, MWALL_IN, WH, IT);
+
+// ════════════════════════════════════════════════════════
+//   СТЕНЫ САНУЗЛОВ И КОРИДОРА
+// ════════════════════════════════════════════════════════
+wall(  0,   0.8,  2.3, 0.8, MWALL_IN, WH, IT);
+wallD( 1.1, 0.8,  1.1, 2.8, 1.2, 0.8, MWALL_IN, WH, IT);
+wall(  0,   1.5,  1.1, 1.5, MWALL_IN, WH, IT);
+wallD( 1.1, 0.8,  1.1, 1.5, 0.4, 0.7, MWALL_IN, WH, IT);
+wallD( 2.3, 0.8,  2.3, 2.8, 1.2, 0.8, MWALL_IN, WH, IT);
+wall(  1.5, 0.8,  2.3, 0.8, MWALL_IN, WH, IT);
+wall(  2.3, 1.5,  3.8, 1.5, MWALL_IN, WH, IT);
+wallD( 3.8, 0,    3.8, 1.5, 0.3, 0.8, MWALL_IN, WH, IT);
+
+// ════════════════════════════════════════════════════════
+//   ГРУНТ
+// ════════════════════════════════════════════════════════
+{
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(70,70), MGROUND);
+  m.rotation.x = -Math.PI/2; m.position.y = -FT-0.001;
+  m.receiveShadow = true; scene.add(m);
+}
+
+// ════════════════════════════════════════════════════════
+//   ОКНА — стёкла (тонкие полупрозрачные плиты)
+// ════════════════════════════════════════════════════════
+const glassM = new THREE.MeshPhongMaterial({ color: 0xa8d4f0, transparent: true, opacity: 0.28, shininess: 80 });
+const addWin = (cx, cz, w, h=1.25, y=1.15) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), glassM);
+  m.position.set(cx, y, cz); scene.add(m);
+  // подоконник
+  box(cx, y-h/2-0.04, cz+0.06, w+0.1, 0.05, 0.2, 0xf0ede5, 5);
+};
+addWin(9.5,  5.28, 1.7);  // гостиная (север)
+addWin(5.25, 5.28, 1.4);  // спальня
+addWin(1.5,  5.28, 0.95); // детская
+
+// ════════════════════════════════════════════════════════
+//   АКЦЕНТНАЯ СТЕНА В ГОСТИНОЙ (шалфейно-зелёная)
+// ════════════════════════════════════════════════════════
+{
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(0.015, WH, 3.0),
+    new THREE.MeshLambertMaterial({ color: 0x8a9e8c })
+  );
+  m.position.set(7.508, WH/2, 3.0); scene.add(m);
+}
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 1 — ГОСТИНАЯ  x=7.5..11.5  z=0..5.4
+// ════════════════════════════════════════════════════════
+
+// Ковёр
+box(9.5, 0.005, 2.2, 3.3, 0.01, 3.1, 0x8a7a6a, 2);
+
+// ТВ-тумба (у южной стены)
+box(9.5, 0.28, 0.48, 2.1, 0.56, 0.52, 0x5c4030);
+// ТВ-экран
+box(9.5, 0.9,  0.24, 1.65, 0.68, 0.055, 0x111111, 80);
+// рамка экрана
+box(9.5, 0.9,  0.22, 1.72, 0.75, 0.02, 0x2a2a2a, 30);
+
+// Диван (3-местный, лицом к ТВ)
+box(9.5, 0.24, 3.3,  2.35, 0.48, 0.92, 0x8a8078); // сиденье
+box(9.5, 0.70, 2.85, 2.35, 0.74, 0.10, 0x8a8078); // спинка
+box(8.27, 0.56, 3.3, 0.10, 0.72, 0.92, 0x8a8078); // левый подлокотник
+box(10.73,0.56, 3.3, 0.10, 0.72, 0.92, 0x8a8078); // правый подлокотник
+box(8.77, 0.55, 3.22, 0.62, 0.13, 0.76, 0xa89e90); // подушка 1
+box(9.5,  0.55, 3.22, 0.62, 0.13, 0.76, 0xa89e90); // подушка 2
+box(10.23,0.55, 3.22, 0.62, 0.13, 0.76, 0xa89e90); // подушка 3
+
+// Журнальный стол
+box(9.5, 0.42, 1.85, 1.15, 0.04, 0.65, 0xc09860); // столешница
+box(9.1, 0.21, 1.65, 0.05, 0.42, 0.05, 0x9a7848); // ножки
+box(9.9, 0.21, 1.65, 0.05, 0.42, 0.05, 0x9a7848);
+box(9.1, 0.21, 2.05, 0.05, 0.42, 0.05, 0x9a7848);
+box(9.9, 0.21, 2.05, 0.05, 0.42, 0.05, 0x9a7848);
+// книга на столе
+box(9.4, 0.46, 1.88, 0.22, 0.03, 0.16, 0x7a8898);
+
+// Книжная полка у западной стены
+box(7.67, 0.9, 4.5, 0.22, 1.8, 1.3, 0xb08850);
+// книги на полке (декор)
+box(7.67, 0.18, 4.1, 0.14, 0.28, 0.22, 0x8a6a50);
+box(7.67, 0.18, 4.35,0.14, 0.24, 0.22, 0x6a7a8a);
+box(7.67, 0.55, 4.1, 0.14, 0.22, 0.22, 0xa07050);
+box(7.67, 0.55, 4.4, 0.14, 0.3,  0.22, 0x708060);
+
+// Торшер
+box(11.08, 1.3,  4.85, 0.04, 1.4, 0.04, 0xc0b898); // штанга
+box(11.08, 2.12, 4.85, 0.38, 0.22, 0.38, 0xf2e8c0); // абажур
+box(11.08, 0.05, 4.85, 0.2,  0.1,  0.2,  0xb0a888); // основание
+
+// Растение (СВ угол)
+box(11.1,  0.3,  5.12, 0.3,  0.58, 0.3,  0x7a6050); // горшок
+sph(11.1,  0.9,  5.12, 0.36, 0x486e38, 1, 1.15, 1);
+
+// Картины на южной стене над ТВ
+box(8.5,  1.72, 0.2, 0.65, 0.5, 0.03, 0x8898a8); // картина 1
+box(8.5,  1.72, 0.17,0.68, 0.53,0.02, 0x3a3a38); // рамка
+box(10.5, 1.72, 0.2, 0.65, 0.5, 0.03, 0xa08878); // картина 2
+box(10.5, 1.72, 0.17,0.68, 0.53,0.02, 0x3a3a38); // рамка
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 2 — СПАЛЬНЯ  x=3.0..7.5  z=2.8..5.4
+// ════════════════════════════════════════════════════════
+
+// Двуспальная кровать у северной стены
+box(5.25, 0.24, 4.25, 1.68, 0.48, 2.05, 0x7a6050); // каркас
+box(5.25, 0.55, 4.25, 1.58, 0.24, 1.95, 0xf0ede5); // матрас
+box(5.25, 0.88, 5.2,  1.68, 0.9,  0.10, 0x7a6050); // изголовье
+box(5.25, 0.58, 4.62, 1.56, 0.06, 1.55, 0xe5ddd0); // одеяло
+box(4.85, 0.76, 4.82, 0.54, 0.14, 0.58, 0xfaf5f0); // подушка Л
+box(5.65, 0.76, 4.82, 0.54, 0.14, 0.58, 0xfaf5f0); // подушка П
+
+// Прикроватные тумбы
+box(4.1,  0.3,  4.25, 0.46, 0.6, 0.46, 0xb09070);
+box(6.4,  0.3,  4.25, 0.46, 0.6, 0.46, 0xb09070);
+// лампы на тумбах
+box(4.1,  0.66, 4.25, 0.08, 0.16, 0.08, 0xb8aa90);
+box(4.1,  0.8,  4.25, 0.24, 0.18, 0.24, 0xfcf0d8);
+box(6.4,  0.66, 4.25, 0.08, 0.16, 0.08, 0xb8aa90);
+box(6.4,  0.8,  4.25, 0.24, 0.18, 0.24, 0xfcf0d8);
+
+// Шкаф-купе у западной стены
+box(3.34, 1.0, 4.1,  0.58, 2.0, 1.65, 0xdad5cc);
+box(3.34, 2.05,4.1,  0.6,  0.06,1.68, 0xccc7be); // верхняя панель
+// ручки
+box(3.08, 1.0, 3.65, 0.04, 0.12, 0.04, 0xb8b0a0);
+box(3.08, 1.0, 4.55, 0.04, 0.12, 0.04, 0xb8b0a0);
+
+// Комод у восточной стены
+box(7.22, 0.38, 3.3, 0.78, 0.76, 0.52, 0xb09070);
+// зеркало над комодом
+{
+  const mm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.66, 0.82, 0.04),
+    new THREE.MeshPhongMaterial({ color: 0xb8d4e8, shininess: 120, transparent: true, opacity: 0.75 })
+  );
+  mm.position.set(7.22, 1.2, 3.28); scene.add(mm);
+  // рамка зеркала
+  box(7.22, 1.2, 3.26, 0.72, 0.88, 0.025, 0x8a7060, 5);
+}
+
+// Акцентная стена за изголовьем (пыльно-голубая)
+{
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(2.0, 1.05, 0.016),
+    new THREE.MeshLambertMaterial({ color: 0x8a9eb0 })
+  );
+  m.position.set(5.25, 1.88, 5.26); scene.add(m);
+}
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 3 — ДЕТСКАЯ  x=0..3.0  z=2.8..5.4
+// ════════════════════════════════════════════════════════
+
+// Односпальная кровать у северной стены
+box(1.5, 0.22, 4.2,  0.95, 0.44, 1.95, 0x8a7060); // каркас
+box(1.5, 0.52, 4.2,  0.88, 0.22, 1.85, 0xf0ede5); // матрас
+box(1.5, 0.72, 5.2,  0.95, 0.62, 0.10, 0x8a7060); // изголовье
+box(1.5, 0.57, 4.5,  0.87, 0.06, 1.4,  0xe0d8cc); // одеяло
+box(1.5, 0.68, 4.85, 0.56, 0.13, 0.56, 0xfaf5f0); // подушка
+
+// Письменный стол у восточной стены
+box(2.68, 0.38, 3.5, 0.5, 0.04, 1.12, 0xc8a060); // столешница
+box(2.5,  0.19, 3.07, 0.05, 0.38, 0.05, 0xa08040);
+box(2.86, 0.19, 3.07, 0.05, 0.38, 0.05, 0xa08040);
+box(2.5,  0.19, 3.93, 0.05, 0.38, 0.05, 0xa08040);
+box(2.86, 0.19, 3.93, 0.05, 0.38, 0.05, 0xa08040);
+// монитор на столе
+box(2.66, 0.62, 3.5, 0.06, 0.42, 0.35, 0x1a1a1a, 60);
+box(2.66, 0.42, 3.5, 0.04, 0.06, 0.12, 0x2a2a2a); // подставка
+
+// Кресло у стола
+box(2.32, 0.22, 3.52, 0.42, 0.04, 0.42, 0x8090a0); // сиденье
+box(2.32, 0.58, 3.31, 0.42, 0.7,  0.04, 0x8090a0); // спинка
+// ножки кресла
+box(2.16, 0.11, 3.36, 0.04, 0.22, 0.04, 0x707888);
+box(2.48, 0.11, 3.36, 0.04, 0.22, 0.04, 0x707888);
+box(2.16, 0.11, 3.68, 0.04, 0.22, 0.04, 0x707888);
+box(2.48, 0.11, 3.68, 0.04, 0.22, 0.04, 0x707888);
+
+// Стеллаж у западной стены
+box(0.28, 0.9, 4.3, 0.36, 1.8, 1.05, 0xc0a870);
+// декор на полках
+box(0.28, 0.18, 3.95, 0.2, 0.28, 0.2, 0x8080c0); // игрушка
+box(0.28, 0.48, 4.18, 0.2, 0.22, 0.2, 0xc08050);
+box(0.28, 0.48, 3.9,  0.2, 0.3,  0.2, 0x60a060);
+
+// Маленькое растение на столе
+box(2.68, 0.55, 4.3,  0.13, 0.16, 0.13, 0x7a6550);
+sph(2.68, 0.71, 4.3,  0.13, 0x4a8040);
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 4 — ВАННАЯ  x=0..1.1  z=1.5..2.8
+// ════════════════════════════════════════════════════════
+
+// Ванна у северной стены
+box(0.48, 0.22, 2.45, 0.84, 0.44, 0.68, 0xf2f0ec); // корпус
+box(0.48, 0.37, 2.45, 0.74, 0.3,  0.56, 0xd0e4f0); // чаша (вода)
+// кран
+box(0.48, 0.67, 2.15, 0.08, 0.06, 0.04, 0xd4d0c8, 60);
+
+// Раковина
+box(0.48, 0.82, 1.72, 0.5, 0.04, 0.36, 0xf2f0ec);
+box(0.48, 0.52, 1.72, 0.5, 0.6,  0.36, 0xf0eee8); // тумба
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 5 — ТУАЛЕТ  x=0..1.1  z=0.8..1.5
+// ════════════════════════════════════════════════════════
+
+box(0.42, 0.24, 1.1,  0.38, 0.48, 0.52, 0xf2f0ec); // унитаз
+box(0.42, 0.52, 0.87, 0.36, 0.12, 0.2,  0xf2f0ec); // бачок
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 6 — САНУЗЕЛ  x=1.1..2.3  z=0.8..2.8
+// ════════════════════════════════════════════════════════
+
+// Стиральная машина
+box(1.7, 0.44, 2.3,  0.58, 0.86, 0.58, 0xf0f0ec);
+box(1.72,0.48, 2.06, 0.32, 0.32, 0.06, 0x9ab0c8, 80); // иллюминатор
+
+// Раковина
+box(1.7, 0.84, 1.62, 0.58, 0.04, 0.46, 0xf2f0ec);
+box(1.7, 0.52, 1.62, 0.58, 0.64, 0.46, 0xf0eee8); // тумба
+
+// ════════════════════════════════════════════════════════
+//   КОМНАТА 7 — КУХНЯ  x≈3.8..7.5  z≈0..2.8
+// ════════════════════════════════════════════════════════
+
+// Напольные кухонные шкафы (у северной стены z=2.8)
+box(5.55, 0.45, 2.43, 3.55, 0.9, 0.62, 0xd2cec8);
+// столешница
+box(5.55, 0.93, 2.43, 3.58, 0.05, 0.64, 0xe8e0d0, 35);
+// навесные шкафы
+box(5.55, 1.85, 2.44, 3.55, 0.64, 0.37, 0xdad6d0);
+// фартук (плитка)
+box(5.55, 1.37, 2.44, 3.55, 0.88, 0.04, 0xe5e0d8, 15);
+
+// Мойка
+box(6.45, 0.92, 2.43, 0.56, 0.1, 0.46, 0xb8c8d4, 90);
+// смеситель
+box(6.45, 1.1,  2.35, 0.04, 0.28, 0.04, 0xd0ccc0, 80);
+
+// Варочная панель
+box(5.35, 0.94, 2.43, 0.65, 0.015, 0.55, 0x2a2a2a, 20);
+box(5.18, 0.95, 2.28, 0.15, 0.012, 0.15, 0x3a3a3a);
+box(5.18, 0.95, 2.58, 0.15, 0.012, 0.15, 0x3a3a3a);
+box(5.52, 0.95, 2.28, 0.15, 0.012, 0.15, 0x3a3a3a);
+box(5.52, 0.95, 2.58, 0.15, 0.012, 0.15, 0x3a3a3a);
+
+// Холодильник у восточной стены кухни
+box(7.22, 0.9,  2.36, 0.56, 1.82, 0.62, 0xedede8, 30);
+box(7.22, 0.9,  2.06, 0.52, 0.88, 0.02, 0x303030); // ручка
+box(7.37, 1.15, 2.1,  0.04, 0.35, 0.04, 0x888888); // ручка-деталь
+
+// Вытяжка над плитой
+box(5.35, 2.2,  2.48, 0.65, 0.14, 0.42, 0xb0aca8, 25);
+
+// Обеденный стол
+box(5.5,  0.75, 1.45, 1.42, 0.05, 0.88, 0xc09860);
+box(5.16, 0.375,1.1,  0.06, 0.75, 0.06, 0xa07840);
+box(5.84, 0.375,1.1,  0.06, 0.75, 0.06, 0xa07840);
+box(5.16, 0.375,1.8,  0.06, 0.75, 0.06, 0xa07840);
+box(5.84, 0.375,1.8,  0.06, 0.75, 0.06, 0xa07840);
+
+// Стулья (4 шт)
+const chair = (cx, cz, facN) => {
+  box(cx, 0.22, cz,       0.4, 0.04, 0.42, 0x7a8878);
+  box(cx, 0.11, cz,       0.36,0.22, 0.04, 0x6a7868); // ножки (блок)
+  box(cx, 0.58, facN?cz+0.18:cz-0.18, 0.4, 0.68, 0.04, 0x7a8878);
+};
+chair(5.16, 0.75,  false);
+chair(5.84, 0.75,  false);
+chair(5.16, 2.15,  true);
+chair(5.84, 2.15,  true);
+
+// Подвесной светильник над столом
+box(5.5, 2.48, 1.45, 0.02, 0.46, 0.02, 0xb0a888);
+box(5.5, 2.22, 1.45, 0.32, 0.2,  0.32, 0xf2e8c0);
+
+// Коврик у обеденной зоны
+box(5.5, 0.005, 1.45, 2.0, 0.01, 1.5, 0x7a6e5e, 2);
+
+// ════════════════════════════════════════════════════════
+//   ВХОД  x=2.3..3.8  z=0..1.5
+// ════════════════════════════════════════════════════════
+
+// Обувница
+box(3.05, 0.38, 0.28, 0.88, 0.76, 0.36, 0xb2a890);
+// зеркало на южной стене коридора
+{
+  const mm = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.92, 0.04),
+    new THREE.MeshPhongMaterial({ color: 0xc0d8e8, shininess: 120, transparent: true, opacity: 0.72 })
+  );
+  mm.position.set(4.3, 1.14, 0.15); scene.add(mm);
+  box(4.3, 1.14, 0.13, 0.56, 0.98, 0.025, 0x6a5e50, 5);
+}
+// Вешалка (крючки на западной стене коридора)
+box(2.42, 1.5,  1.0, 0.04, 0.04, 0.82, 0x8a7860); // планка
+box(2.42, 1.42, 0.7, 0.04, 0.2,  0.04, 0x8a7860); // крюк 1
+box(2.42, 1.42, 1.0, 0.04, 0.2,  0.04, 0x8a7860); // крюк 2
+box(2.42, 1.42, 1.3, 0.04, 0.2,  0.04, 0x8a7860); // крюк 3
+// маленькое растение на обувнице
+box(3.48, 0.84, 0.28, 0.14, 0.14, 0.14, 0x7a6550);
+sph(3.48, 0.98, 0.28, 0.12, 0x4a8040);
+
+// ════════════════════════════════════════════════════════
+//   АНИМАЦИЯ
+// ════════════════════════════════════════════════════════
+(function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
